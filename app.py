@@ -120,13 +120,19 @@ def get_history(symbol):
     return frame
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def get_reports():
-    # Reports feed is documented by API.co.id; widened to include capital-action filings.
-    return pd.DataFrame(rows(api_get(
+    # Feed is newest-first. Keep the provider freshness metadata visible.
+    payload = api_get(
         "/news",
         {"category": "reports", "limit": 100, "include_all_reports": "true"}
-    )))
+    )
+    frame = pd.DataFrame(rows(payload))
+    data = payload.get("data", {}) if isinstance(payload, dict) else {}
+    meta = data.get("meta", {}) if isinstance(data, dict) else {}
+    frame["_feed_as_of"] = meta.get("as_of", "")
+    frame["_feed_stale_seconds"] = meta.get("stale_seconds", None)
+    return frame
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -153,11 +159,19 @@ RIGHTS_TERMS = [
 ]
 
 
-def build_report_alerts(frame):
+def build_report_alerts(frame, lookback_days=90):
     output = []
     if frame is None or frame.empty:
         return pd.DataFrame()
-    for item in frame.to_dict("records"):
+
+    # Exclude stale reports from the active opportunity radar.
+    records = frame.copy()
+    if "published_at" in records.columns:
+        published = pd.to_datetime(records["published_at"], utc=True, errors="coerce")
+        cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=int(lookback_days))
+        records = records.loc[published.notna() & (published >= cutoff)].copy()
+
+    for item in records.to_dict("records"):
         title = str(item.get("title", "") or "")
         summary = str(item.get("summary", "") or "")
         body = (title + " " + summary).lower()
@@ -343,18 +357,41 @@ if page == "Corporate Radar":
     Selalu buka dokumen sumber dan keterbukaan informasi emiten.</p></div>
     """, unsafe_allow_html=True)
 
+    lookback_days = st.selectbox(
+        "Tampilkan laporan terbaru dalam",
+        [30, 60, 90, 180],
+        index=2,
+        format_func=lambda days: f"{days} hari terakhir"
+    )
+
     if st.button("SCAN CORPORATE ACTIONS", type="primary", use_container_width=True):
         try:
-            with st.spinner("Mengambil laporan dan kalender aksi korporasi..."):
+            with st.spinner("Mengambil laporan dan kalender aksi korporasi terbaru..."):
+                get_reports.clear()
+                get_calendar.clear()
                 st.session_state["corp_reports"] = get_reports()
                 st.session_state["corp_calendar"] = get_calendar()
-            st.success("Feed corporate action berhasil diperbarui.")
+            st.success("Permintaan data terbaru selesai.")
         except Exception as exc:
             st.error(f"Gagal mengambil feed: {exc}")
 
     reports = st.session_state.get("corp_reports", pd.DataFrame())
     calendar = st.session_state.get("corp_calendar", pd.DataFrame())
-    alerts = build_report_alerts(reports)
+    alerts = build_report_alerts(reports, lookback_days)
+
+    if reports is not None and not reports.empty:
+        feed_as_of = str(reports["_feed_as_of"].iloc[0]) if "_feed_as_of" in reports.columns else ""
+        stale_value = reports["_feed_stale_seconds"].iloc[0] if "_feed_stale_seconds" in reports.columns else None
+        f1, f2, f3 = st.columns(3)
+        f1.metric("Laporan diterima", len(reports))
+        f2.metric("Laporan sesuai periode", len(alerts))
+        f3.metric("Feed updated at", feed_as_of or "Tidak disediakan")
+        try:
+            stale_seconds = float(stale_value)
+            if stale_seconds > 86400:
+                st.warning(f"Feed penyedia data terindikasi stale sekitar {stale_seconds/3600:.1f} jam. Jangan anggap sebagai informasi terkini.")
+        except (TypeError, ValueError):
+            pass
 
     tab1, tab2, tab3 = st.tabs(["BACKDOOR LISTING RADAR", "RIGHT ISSUE RADAR", "ALL CORPORATE EVENTS"])
 
@@ -362,7 +399,7 @@ if page == "Corporate Radar":
         st.subheader("Backdoor Listing / Change of Control")
         st.caption("Kata kunci: akuisisi, perubahan pengendali, merger, inbreng, injeksi aset, transaksi material.")
         if alerts.empty:
-            st.info("Belum ada laporan terdeteksi. Tekan SCAN CORPORATE ACTIONS.")
+            st.info(f"Belum ada laporan indikasi dalam {lookback_days} hari terakhir. Coba perluas periode atau periksa kembali setelah feed diperbarui.")
         else:
             bdl = alerts[alerts["Kategori"].str.contains("BDL", case=False, na=False)]
             st.metric("Laporan indikasi", len(bdl))
