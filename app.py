@@ -1,114 +1,178 @@
 
 import os
+from datetime import date, timedelta
+
 import requests
 import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
-from datetime import date, timedelta
 
-# ==================================================
-# PAGE CONFIG
-# ==================================================
+# =========================================================
+# NEXUS BEI — HYBRID EQUITY INTELLIGENCE TERMINAL
+# =========================================================
+
 st.set_page_config(
-    page_title="BEI AI Trading Terminal",
+    page_title="NEXUS BEI | Equity Intelligence",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# ==================================================
-# PROFESSIONAL DARK UI
-# ==================================================
+# ------------------------- DESIGN -------------------------
+
 st.markdown("""
 <style>
+:root {
+    --bg:#080f1c;
+    --panel:#101c2d;
+    --line:rgba(148,163,184,.16);
+    --muted:#91a4bb;
+    --text:#edf4fc;
+    --mint:#35d6a5;
+    --blue:#62a9ff;
+}
+
 .stApp {
-    background: #0b1220;
-    color: #e5edf7;
+    background:
+      radial-gradient(ellipse at 12% 0%,rgba(35,111,139,.18),transparent 34%),
+      radial-gradient(ellipse at 88% 8%,rgba(49,92,168,.15),transparent 30%),
+      var(--bg);
+    color:var(--text);
 }
+
+[data-testid="stHeader"] {
+    background:rgba(8,15,28,.8);
+}
+
 [data-testid="stSidebar"] {
-    background: #101a2b;
-    border-right: 1px solid #26364d;
+    background:linear-gradient(180deg,#0d1929,#0a1422);
+    border-right:1px solid var(--line);
 }
+
 .block-container {
-    padding-top: 1.5rem;
-    padding-bottom: 3rem;
-    max-width: 1500px;
+    max-width:1600px;
+    padding:1.3rem 1.5rem 3rem;
 }
-h1, h2, h3 {
-    color: #edf4ff !important;
+
+h1,h2,h3,h4 {
+    color:var(--text)!important;
 }
-p, label {
-    color: #b7c6d9;
+
+p,label {
+    color:#c3d0df;
 }
-.metric-card {
-    background: linear-gradient(145deg,#17263a,#111c2d);
-    border: 1px solid #293d55;
-    padding: 18px;
-    border-radius: 14px;
-    min-height: 112px;
+
+.metric-card,.signal-card {
+    background:linear-gradient(145deg,#16273d,#0d1a2b);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:18px;
+    margin-bottom:10px;
 }
+
 .metric-label {
-    color: #91a6bf;
-    font-size: 12px;
-    letter-spacing: 1px;
+    color:var(--muted);
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:1px;
 }
+
 .metric-value {
-    color: #f4f8ff;
-    font-size: 27px;
-    font-weight: 800;
-    margin-top: 8px;
+    color:#f4f8ff;
+    font-size:27px;
+    font-weight:800;
+    margin-top:8px;
 }
+
 .metric-sub {
-    color: #8da2b9;
-    font-size: 11px;
+    color:var(--muted);
+    font-size:11px;
 }
-.signal-card {
-    background: #142237;
-    border: 1px solid #2c405b;
-    border-radius: 13px;
-    padding: 16px;
-    margin-bottom: 10px;
-}
-.green {color:#36d6a0 !important;}
-.red {color:#ff707d !important;}
-.yellow {color:#f5c66a !important;}
-.blue {color:#72b7ff !important;}
-.small-muted {
-    color: #8298b1;
-    font-size: 12px;
-}
+
+.green {color:#35d6a5!important;}
+.red {color:#ff7185!important;}
+.yellow {color:#f5c66a!important;}
+.blue {color:#62a9ff!important;}
+
 div[data-testid="stMetric"] {
-    background: #142237;
-    border: 1px solid #293d55;
-    padding: 12px;
-    border-radius: 12px;
+    background:#14263c;
+    border:1px solid var(--line);
+    padding:14px;
+    border-radius:14px;
 }
-.stButton button {
-    border-radius: 9px;
-    font-weight: 700;
-    min-height: 42px;
+
+div[data-testid="stMetricLabel"] p {
+    color:#91a4bb!important;
+    font-size:11px;
 }
+
+div[data-testid="stMetricValue"] {
+    color:#f4f8ff!important;
+    font-weight:800;
+}
+
+.stButton button,.stDownloadButton button {
+    background:linear-gradient(135deg,#167c70,#155b70);
+    color:white;
+    border:1px solid rgba(53,214,165,.3);
+    border-radius:10px;
+    min-height:42px;
+    font-weight:750;
+}
+
 [data-testid="stDataFrame"] {
-    border: 1px solid #293d55;
-    border-radius: 10px;
+    border:1px solid var(--line);
+    border-radius:12px;
 }
+
 hr {
-    border-color: #26364d;
+    border-color:var(--line);
+}
+
+@media(max-width:700px) {
+    .block-container {
+        padding:.8rem .7rem 2rem;
+    }
+    .metric-value {
+        font-size:22px;
+    }
 }
 </style>
 """, unsafe_allow_html=True)
 
-# ==================================================
-# API CONFIG
-# ==================================================
+st.markdown("""
+<div style="
+display:flex;justify-content:space-between;align-items:center;
+padding:16px;margin-bottom:20px;
+border:1px solid rgba(148,163,184,.16);
+border-radius:16px;
+background:linear-gradient(110deg,#132b3d,#0f1b2e);
+">
+ <div>
+  <div style="font-size:23px;font-weight:900;color:#f2f7fc;">
+   NEXUS <span style="color:#35d6a5;">BEI</span>
+  </div>
+  <div style="font-size:10px;letter-spacing:1.5px;color:#91a4bb;">
+   HYBRID AI EQUITY INTELLIGENCE TERMINAL
+  </div>
+ </div>
+ <div style="font-size:10px;color:#35d6a5;font-weight:800;">
+   MARKET INTELLIGENCE
+ </div>
+</div>
+""", unsafe_allow_html=True)
+
+# ------------------------- API ----------------------------
+
 BASE = "https://use.api.co.id/idx/v2"
+
 API_KEY = st.secrets.get(
     "API_CO_ID_KEY",
     os.getenv("API_CO_ID_KEY", "")
 )
 
 if not API_KEY:
-    st.error("API Key belum ditemukan. Periksa Streamlit Secrets.")
+    st.error("API key belum ditemukan. Periksa Streamlit Secrets.")
     st.stop()
 
 HEADERS = {"x-api-co-id": API_KEY}
@@ -124,13 +188,16 @@ def api_get(path, params=None):
     response.raise_for_status()
     result = response.json()
 
-    if result.get("is_success") is False:
+    if isinstance(result, dict) and result.get("is_success") is False:
         raise RuntimeError(result.get("message", "API error"))
 
     return result
 
 
 def extract_rows(result):
+    if not isinstance(result, dict):
+        return []
+
     data = result.get("data", {})
 
     if isinstance(data, dict):
@@ -140,7 +207,7 @@ def extract_rows(result):
     return data if isinstance(data, list) else []
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, show_spinner=False)
 def get_market():
     all_rows = []
     cursor = None
@@ -154,11 +221,14 @@ def get_market():
         result = api_get("/instruments", params)
         all_rows.extend(extract_rows(result))
 
-        meta = result.get("data", {}).get("meta", {})
-        cursor = meta.get("cursor")
+        data = result.get("data", {})
+        meta = data.get("meta", {}) if isinstance(data, dict) else {}
+        next_cursor = meta.get("cursor")
 
-        if not cursor:
+        if not next_cursor or next_cursor == cursor:
             break
+
+        cursor = next_cursor
 
     df = pd.DataFrame(all_rows)
 
@@ -168,7 +238,7 @@ def get_market():
     return df
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800, show_spinner=False)
 def get_history(symbol):
     end = date.today()
     start = end - timedelta(days=180)
@@ -197,18 +267,17 @@ def get_history(symbol):
     return df
 
 
-@st.cache_data(ttl=900)
+@st.cache_data(ttl=900, show_spinner=False)
 def get_news():
-    return pd.DataFrame(
-        extract_rows(
-            api_get("/news", {"category": "reports", "limit": 100})
-        )
+    result = api_get(
+        "/news",
+        {"category": "reports", "limit": 100}
     )
+    return pd.DataFrame(extract_rows(result))
 
 
-# ==================================================
-# TECHNICAL SIGNAL ENGINE
-# ==================================================
+# --------------------- TECHNICAL ENGINE -------------------
+
 def analyze(df):
     required = ["open", "high", "low", "close", "volume"]
 
@@ -226,6 +295,7 @@ def analyze(df):
     volume = df["volume"]
 
     price = float(close.iloc[-1])
+
     if price <= 0:
         return None
 
@@ -233,6 +303,7 @@ def analyze(df):
     ma50 = float(close.tail(50).mean())
 
     avg_volume = float(volume.tail(20).iloc[:-1].median())
+
     volume_ratio = (
         float(volume.iloc[-1]) / avg_volume
         if avg_volume > 0 else 0
@@ -247,7 +318,7 @@ def analyze(df):
 
     buying_pressure = (
         up_volume / total_volume * 100
-        if total_volume else 50
+        if total_volume > 0 else 50
     )
 
     previous_close = close.shift(1)
@@ -264,7 +335,7 @@ def analyze(df):
     support = float(low.tail(20).min())
     resistance = float(high.tail(20).iloc[:-1].max())
 
-    # EARLY ACCUMULATION
+    # ACCUMULATION PROXY
     accumulation = 0
 
     if volume_ratio >= 1.3:
@@ -323,18 +394,19 @@ def analyze(df):
         + (100 - risk) * 0.15
     )
 
-    if risk >= 70:
-        signal = "STRONG SELL"
-    elif score >= 80 and price > ma20 and volume_ratio >= 1.3:
+    # USER'S REQUESTED SCORE BANDS
+    if score >= 80 and risk < 70:
         signal = "STRONG BUY"
-    elif score >= 68 and accumulation >= 55:
+    elif score >= 75 and risk < 70:
         signal = "BUY"
-    elif score <= 30 or (price < ma50 and ret5 < -5):
+    elif score >= 50:
+        signal = "HOLD"
+    elif score >= 30:
         signal = "SELL"
     else:
-        signal = "HOLD"
+        signal = "STRONG SELL"
 
-    # ESTIMATED TRADE PLAN
+    # TRADE PLAN ESTIMATES
     entry = price
     stop = max(0, min(support, price - 1.5 * atr))
     risk_per_share = max(entry - stop, 0)
@@ -347,6 +419,21 @@ def analyze(df):
         (tp2 - entry) / risk_per_share
         if risk_per_share > 0 else 0
     )
+
+    reasons = []
+
+    if price > ma20:
+        reasons.append("Harga di atas MA20")
+    if ma20 > ma50:
+        reasons.append("Tren MA20 di atas MA50")
+    if volume_ratio >= 1.3:
+        reasons.append("Volume meningkat")
+    if buying_pressure >= 55:
+        reasons.append("Tekanan volume naik dominan")
+    if price > resistance:
+        reasons.append("Harga menembus resistance")
+    if risk >= 70:
+        reasons.append("Risiko volatilitas tinggi")
 
     return {
         "Harga": price,
@@ -366,15 +453,15 @@ def analyze(df):
         "TP3": round(tp3, 2),
         "Risk Reward": round(rr, 2),
         "Support": round(support, 2),
-        "Resistance": round(resistance, 2)
+        "Resistance": round(resistance, 2),
+        "Alasan": "; ".join(reasons) if reasons else "Belum ada konfirmasi kuat"
     }
 
 
-# ==================================================
-# SIDEBAR NAVIGATION
-# ==================================================
-st.sidebar.markdown("## 📈 BEI TERMINAL")
-st.sidebar.caption("AI STOCK INTELLIGENCE")
+# ------------------------- SIDEBAR ------------------------
+
+st.sidebar.markdown("## NEXUS BEI")
+st.sidebar.caption("EQUITY INTELLIGENCE")
 
 page = st.sidebar.radio(
     "NAVIGATION",
@@ -390,49 +477,46 @@ page = st.sidebar.radio(
 )
 
 st.sidebar.divider()
-st.sidebar.markdown("### SCAN SETTINGS")
+st.sidebar.markdown("### SCAN CONFIGURATION")
 
 batch_size = st.sidebar.selectbox(
-    "Saham per scan",
+    "Jumlah saham per scan",
     [40, 100, 200, 300],
     index=1
 )
 
-exclude_bank = st.sidebar.checkbox("Filter non-bank", True)
-exclude_lq = st.sidebar.checkbox("Filter non-LQ45 / IDX30", True)
+exclude_bank = st.sidebar.checkbox("Filter sektor bank", True)
+exclude_lq = st.sidebar.checkbox("Filter LQ45 / IDX30", True)
 
 st.sidebar.caption(
-    "Data bergantung pada cakupan API dan ketersediaan historis."
+    "Scan bertahap untuk mengendalikan penggunaan kuota API."
 )
 
+# ------------------------- STATE --------------------------
 
-# ==================================================
-# DATA STATE
-# ==================================================
 market = st.session_state.get("market")
 results = st.session_state.get("results")
 
 
 def metric_card(label, value, sub=""):
-    st.markdown(
-        f"""
-        <div class="metric-card">
-            <div class="metric-label">{label}</div>
-            <div class="metric-value">{value}</div>
-            <div class="metric-sub">{sub}</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    st.markdown(f"""
+    <div class="metric-card">
+      <div class="metric-label">{label}</div>
+      <div class="metric-value">{value}</div>
+      <div class="metric-sub">{sub}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 def load_market_action():
     try:
-        with st.spinner("Mengambil daftar saham..."):
+        with st.spinner("Mengambil daftar instrumen BEI..."):
             data = get_market()
+
         st.session_state["market"] = data
-        st.success(f"{len(data)} instrumen berhasil dimuat.")
+        st.success(f"{len(data)} instrumen diterima dari API.")
         st.rerun()
+
     except Exception as e:
         st.error(f"Gagal memuat pasar: {e}")
 
@@ -461,23 +545,25 @@ def prepare_candidates(data):
 
 def run_scan():
     if market is None or market.empty:
-        st.warning("Muat daftar saham terlebih dahulu.")
+        st.warning("Muat daftar instrumen terlebih dahulu.")
         return
 
-    candidates = prepare_candidates(market)
-    batch = candidates.head(int(batch_size))
+    candidates = prepare_candidates(market).head(int(batch_size))
 
-    if batch.empty:
-        st.warning("Tidak ada kandidat saham untuk dipindai.")
+    if candidates.empty:
+        st.warning("Tidak ada kandidat yang dapat dipindai.")
         return
 
     output = []
     progress = st.progress(0)
     status = st.empty()
 
-    for i, row in enumerate(batch.to_dict("records")):
+    for i, row in enumerate(candidates.to_dict("records")):
         symbol = str(row.get("symbol", "")).strip()
-        status.write(f"Menganalisis {symbol} ({i+1}/{len(batch)})")
+
+        status.write(
+            f"Menganalisis {symbol} ({i + 1}/{len(candidates)})"
+        )
 
         try:
             history = get_history(symbol)
@@ -490,10 +576,11 @@ def run_scan():
                     "Sektor": row.get("sector", ""),
                     **metrics
                 })
+
         except Exception:
             pass
 
-        progress.progress((i + 1) / len(batch))
+        progress.progress((i + 1) / len(candidates))
 
     progress.empty()
     status.empty()
@@ -502,57 +589,79 @@ def run_scan():
     st.rerun()
 
 
-# ==================================================
+def show_signal_table(data):
+    if data is None or data.empty:
+        st.info("Belum ada hasil analisis.")
+        return
+
+    columns = [
+        "Kode", "Nama", "Harga", "Skor AI", "Sinyal",
+        "Akumulasi", "Momentum", "Risiko",
+        "Volume Ratio", "Entry", "Stop Loss",
+        "TP1", "TP2", "TP3"
+    ]
+
+    available = [c for c in columns if c in data.columns]
+
+    st.dataframe(
+        data[available],
+        use_container_width=True,
+        hide_index=True
+    )
+
+
+# =========================================================
 # OVERVIEW
-# ==================================================
+# =========================================================
+
 if page == "Overview":
 
-    st.title("Market Overview")
-    st.caption("BEI AI Trading Intelligence Dashboard")
+    st.title("Market Command Center")
+    st.caption("Hybrid BEI market intelligence dashboard.")
 
     c1, c2 = st.columns([3, 1])
 
     with c1:
-        st.markdown("### MARKET COMMAND CENTER")
-        st.markdown(
-            '<span class="small-muted">Monitor pasar dan sinyal saham dalam satu dashboard.</span>',
-            unsafe_allow_html=True
-        )
+        st.markdown("### MARKET OVERVIEW")
+        st.caption("Monitor instrumen dan sinyal teknikal dalam satu terminal.")
 
     with c2:
-        if st.button("🔄 LOAD MARKET", use_container_width=True):
+        if st.button("LOAD MARKET", use_container_width=True):
             load_market_action()
 
     total = len(market) if market is not None else 0
 
     buy_count = 0
     sell_count = 0
+    hold_count = 0
 
     if results is not None and not results.empty:
-        buy_count = int(results["Sinyal"].isin(
-            ["BUY", "STRONG BUY"]
-        ).sum())
-
-        sell_count = int(results["Sinyal"].isin(
-            ["SELL", "STRONG SELL"]
-        ).sum())
+        buy_count = int(
+            results["Sinyal"].isin(["BUY", "STRONG BUY"]).sum()
+        )
+        sell_count = int(
+            results["Sinyal"].isin(["SELL", "STRONG SELL"]).sum()
+        )
+        hold_count = int(
+            (results["Sinyal"] == "HOLD").sum()
+        )
 
     a, b, c, d = st.columns(4)
 
     with a:
-        metric_card("TOTAL INSTRUMENTS", total or "--", "API market universe")
+        metric_card("INSTRUMENTS", total or "--", "API market universe")
 
     with b:
-        metric_card("BUY CANDIDATES", buy_count, "Current scan")
+        metric_card("BUY SIGNALS", buy_count, "Hasil scan")
 
     with c:
-        metric_card("SELL SIGNALS", sell_count, "Current scan")
+        metric_card("SELL SIGNALS", sell_count, "Hasil scan")
 
     with d:
         metric_card(
             "SCAN STATUS",
             "READY" if results is not None else "WAITING",
-            "Scanner status"
+            "Technical engine"
         )
 
     st.divider()
@@ -560,38 +669,36 @@ if page == "Overview":
 
     if results is not None and not results.empty:
         top = results.sort_values("Skor AI", ascending=False).head(10)
-
-        st.dataframe(
-            top[[
-                "Kode", "Harga", "Skor AI", "Sinyal",
-                "Akumulasi", "Momentum", "Risiko"
-            ]],
-            use_container_width=True,
-            hide_index=True
-        )
+        show_signal_table(top)
     else:
-        st.info("Belum ada hasil scan. Muat pasar lalu jalankan scanner.")
+        st.info("Belum ada hasil scan. Muat market lalu buka AI Signal Center.")
 
     st.divider()
-    st.caption(
-        "Signal Engine adalah model aturan teknikal eksperimental, "
-        "bukan prediksi AI yang menjamin keuntungan."
-    )
+    st.subheader("SIGNAL SCORE GUIDE")
+
+    x1, x2, x3, x4, x5 = st.columns(5)
+
+    x1.metric("80–100", "STRONG BUY")
+    x2.metric("75–79", "BUY")
+    x3.metric("50–74", "HOLD")
+    x4.metric("30–49", "SELL")
+    x5.metric("0–29", "STRONG SELL")
 
 
-# ==================================================
+# =========================================================
 # FULL MARKET SCANNER
-# ==================================================
+# =========================================================
+
 elif page == "Full Market Scanner":
 
     st.title("Full Market Scanner")
     st.caption("Daftar instrumen yang dikembalikan oleh penyedia data.")
 
-    if st.button("🌐 MUAT SELURUH DAFTAR SAHAM", type="primary"):
+    if st.button("LOAD FULL MARKET", type="primary"):
         load_market_action()
 
     if market is not None and not market.empty:
-        st.metric("Instrumen tersedia", len(market))
+        st.metric("Instrumen diterima", len(market))
 
         st.dataframe(
             market,
@@ -600,57 +707,59 @@ elif page == "Full Market Scanner":
         )
 
         st.download_button(
-            "Download CSV",
+            "DOWNLOAD MARKET CSV",
             market.to_csv(index=False).encode("utf-8"),
-            "bei_full_market.csv",
+            "nexus_bei_market.csv",
             "text/csv"
         )
 
 
-# ==================================================
+# =========================================================
 # AI SIGNAL CENTER
-# ==================================================
+# =========================================================
+
 elif page == "AI Signal Center":
 
     st.title("AI Signal Center")
-    st.caption("BUY • HOLD • SELL • Entry • Stop Loss • Take Profit")
+    st.caption("Technical score • BUY / HOLD / SELL • Trade plan")
 
     if market is None or market.empty:
-        st.warning("Muat daftar saham di Full Market Scanner terlebih dahulu.")
+        st.warning("Muat daftar saham melalui Overview atau Full Market Scanner.")
     else:
         candidates = prepare_candidates(market)
-        st.write(f"Jumlah kandidat: {len(candidates)}")
 
-        if st.button("🚀 RUN AI SIGNAL SCAN", type="primary"):
+        st.metric("Kandidat tersedia", len(candidates))
+
+        if st.button("RUN AI SIGNAL SCAN", type="primary"):
             run_scan()
 
         results = st.session_state.get("results")
 
         if results is not None and not results.empty:
+
             results = results.sort_values(
                 "Skor AI", ascending=False
             )
 
-            st.subheader("Signal Summary")
+            a, b, c = st.columns(3)
 
-            x1, x2, x3 = st.columns(3)
-
-            x1.metric("BUY", int(results["Sinyal"].isin(
-                ["BUY", "STRONG BUY"]
-            ).sum()))
-
-            x2.metric("HOLD", int(
-                (results["Sinyal"] == "HOLD").sum()
-            ))
-
-            x3.metric("SELL", int(results["Sinyal"].isin(
-                ["SELL", "STRONG SELL"]
-            ).sum()))
+            a.metric(
+                "BUY",
+                int(results["Sinyal"].isin(["BUY", "STRONG BUY"]).sum())
+            )
+            b.metric(
+                "HOLD",
+                int((results["Sinyal"] == "HOLD").sum())
+            )
+            c.metric(
+                "SELL",
+                int(results["Sinyal"].isin(["SELL", "STRONG SELL"]).sum())
+            )
 
             st.divider()
 
             selected = st.selectbox(
-                "Filter signal",
+                "Filter sinyal",
                 [
                     "ALL",
                     "STRONG BUY",
@@ -666,27 +775,56 @@ elif page == "AI Signal Center":
             if selected != "ALL":
                 view = view[view["Sinyal"] == selected]
 
-            st.dataframe(
-                view,
-                use_container_width=True,
-                hide_index=True
-            )
+            show_signal_table(view)
+
+            if not view.empty:
+                detail_symbol = st.selectbox(
+                    "Lihat alasan sinyal",
+                    view["Kode"].tolist()
+                )
+
+                detail = view[view["Kode"] == detail_symbol].iloc[0]
+
+                st.markdown("### " + detail_symbol)
+
+                st.markdown(
+                    f"""
+                    <div class="signal-card">
+                      <div class="metric-label">TECHNICAL SCORE</div>
+                      <div class="metric-value green">{detail['Skor AI']}/100</div>
+                      <h3>{detail['Sinyal']}</h3>
+                      <p>{detail['Alasan']}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+                p1, p2, p3 = st.columns(3)
+                p1.metric("ENTRY", detail["Entry"])
+                p2.metric("STOP LOSS", detail["Stop Loss"])
+                p3.metric("RISK REWARD", detail["Risk Reward"])
+
+                t1, t2, t3 = st.columns(3)
+                t1.metric("TP1", detail["TP1"])
+                t2.metric("TP2", detail["TP2"])
+                t3.metric("TP3", detail["TP3"])
 
             st.download_button(
-                "Download AI Signal CSV",
+                "DOWNLOAD SIGNAL CSV",
                 view.to_csv(index=False).encode("utf-8"),
-                "bei_ai_signal.csv",
+                "nexus_bei_signals.csv",
                 "text/csv"
             )
 
 
-# ==================================================
+# =========================================================
 # EARLY ACCUMULATION
-# ==================================================
+# =========================================================
+
 elif page == "Early Accumulation":
 
     st.title("Early Accumulation Radar")
-    st.caption("Volume behavior • Price structure • Early momentum")
+    st.caption("Volume behavior • Price structure • Momentum")
 
     if results is None or results.empty:
         st.info("Jalankan AI Signal Scan terlebih dahulu.")
@@ -696,52 +834,65 @@ elif page == "Early Accumulation":
             ascending=False
         )
 
+        cols = [
+            "Kode", "Nama", "Harga", "Skor AI",
+            "Akumulasi", "Volume Ratio",
+            "Buying Pressure", "Return 5D", "Sinyal"
+        ]
+
         st.dataframe(
-            early[[
-                "Kode", "Harga", "Akumulasi",
-                "Volume Ratio", "Buying Pressure",
-                "Return 5D", "Sinyal"
-            ]],
+            early[[c for c in cols if c in early.columns]],
             use_container_width=True,
             hide_index=True
         )
 
         st.caption(
-            "Skor akumulasi merupakan proksi teknikal, bukan bukti transaksi bandar."
+            "Akumulasi adalah proksi teknikal dari harga dan volume, "
+            "bukan data transaksi broker atau bukti bandar membeli."
         )
 
 
-# ==================================================
+# =========================================================
 # CORPORATE RADAR
-# ==================================================
+# =========================================================
+
 elif page == "Corporate Radar":
 
     st.title("Corporate Action Radar")
-    st.caption("Keyword monitoring dari feed laporan API.")
+    st.caption("Keyword screening pada feed berita/laporan penyedia data.")
 
-    if st.button("🔎 AMBIL LAPORAN"):
+    if st.button("FETCH CORPORATE NEWS", type="primary"):
         try:
-            with st.spinner("Mengambil feed laporan..."):
+            with st.spinner("Mengambil feed..."):
                 st.session_state["news"] = get_news()
         except Exception as e:
-            st.error(f"Gagal mengambil feed: {e}")
+            st.error(f"Feed gagal dimuat: {e}")
 
     news = st.session_state.get("news")
 
     if news is not None and not news.empty:
+
         keywords = [
-            "akuisisi", "pengendali", "pengambilalihan",
-            "merger", "right issue", "private placement",
-            "perubahan pemegang saham", "divestasi",
-            "rups", "perubahan bisnis"
+            "akuisisi",
+            "pengendali",
+            "pengambilalihan",
+            "merger",
+            "right issue",
+            "private placement",
+            "perubahan pemegang saham",
+            "divestasi",
+            "rups",
+            "perubahan bisnis",
+            "backdoor listing"
         ]
 
         for item in news.to_dict("records"):
+
             title = str(item.get("title", ""))
             summary = str(item.get("summary", ""))
-            text = (title + " " + summary).lower()
+            combined = (title + " " + summary).lower()
 
-            found = [k for k in keywords if k in text]
+            found = [k for k in keywords if k in combined]
 
             st.markdown(
                 f'<div class="signal-card"><b>{title}</b></div>',
@@ -749,34 +900,44 @@ elif page == "Corporate Radar":
             )
 
             if found:
-                st.warning("Keyword: " + ", ".join(found))
+                st.warning("Keyword terdeteksi: " + ", ".join(found))
 
             if summary:
                 st.write(summary)
 
-            if item.get("url"):
-                st.markdown(f"[Buka laporan]({item['url']})")
+            url = item.get("url")
+
+            if url:
+                st.markdown(f"[Buka sumber laporan]({url})")
 
             st.divider()
+
     else:
-        st.info("Belum ada feed laporan yang dimuat.")
+        st.info(
+            "Belum ada feed. Endpoint dan cakupan berita perlu diverifikasi "
+            "jika penyedia data tidak mengembalikan laporan."
+        )
 
 
-# ==================================================
+# =========================================================
 # STOCK DETAIL
-# ==================================================
+# =========================================================
+
 elif page == "Stock Detail":
 
     st.title("Stock Intelligence")
+    st.caption("Analisis historis saham individual.")
 
     symbol = st.text_input(
-        "Masukkan kode saham",
+        "Kode saham",
         placeholder="Contoh: HRUM"
     ).upper().strip()
 
     if st.button("ANALYZE STOCK", type="primary") and symbol:
+
         try:
-            df = get_history(symbol)
+            with st.spinner("Menganalisis data historis..."):
+                df = get_history(symbol)
 
             if df.empty:
                 st.warning("Data historis tidak tersedia.")
@@ -784,32 +945,37 @@ elif page == "Stock Detail":
                 metrics = analyze(df)
 
                 if metrics:
-                    st.subheader(f"{symbol} Signal Analysis")
 
                     st.markdown(
                         f"""
                         <div class="signal-card">
-                        <div class="metric-label">AI SIGNAL</div>
-                        <h2>{metrics['Sinyal']}</h2>
-                        <div class="metric-label">AI SCORE</div>
-                        <h1 class="green">{metrics['Skor AI']}/100</h1>
+                          <div class="metric-label">TECHNICAL SIGNAL</div>
+                          <h2>{metrics['Sinyal']}</h2>
+                          <div class="metric-label">SCORE</div>
+                          <div class="metric-value green">
+                            {metrics['Skor AI']}/100
+                          </div>
+                          <p>{metrics['Alasan']}</p>
                         </div>
                         """,
                         unsafe_allow_html=True
                     )
 
-                    p1, p2, p3 = st.columns(3)
-                    p1.metric("Entry", metrics["Entry"])
-                    p2.metric("Stop Loss", metrics["Stop Loss"])
-                    p3.metric("Risk Reward", metrics["Risk Reward"])
+                    a, b, c = st.columns(3)
+                    a.metric("ENTRY", metrics["Entry"])
+                    b.metric("STOP LOSS", metrics["Stop Loss"])
+                    c.metric("RISK REWARD", metrics["Risk Reward"])
 
-                    t1, t2, t3 = st.columns(3)
-                    t1.metric("TP1", metrics["TP1"])
-                    t2.metric("TP2", metrics["TP2"])
-                    t3.metric("TP3", metrics["TP3"])
+                    x, y, z = st.columns(3)
+                    x.metric("TP1", metrics["TP1"])
+                    y.metric("TP2", metrics["TP2"])
+                    z.metric("TP3", metrics["TP3"])
 
                 date_col = next(
-                    (x for x in ["date", "datetime", "time"] if x in df.columns),
+                    (
+                        col for col in ["date", "datetime", "time"]
+                        if col in df.columns
+                    ),
                     None
                 )
 
@@ -830,18 +996,15 @@ elif page == "Stock Detail":
                     fig.update_layout(
                         template="plotly_dark",
                         title=f"{symbol} DAILY CHART",
-                        height=520,
+                        height=480,
                         xaxis_rangeslider_visible=False,
-                        paper_bgcolor="#0b1220",
-                        plot_bgcolor="#0b1220"
+                        paper_bgcolor="#080f1c",
+                        plot_bgcolor="#080f1c"
                     )
 
-                    st.plotly_chart(
-                        fig,
-                        use_container_width=True
-                    )
+                    st.plotly_chart(fig, use_container_width=True)
 
-                    st.subheader("Trading Volume")
+                    st.subheader("Volume")
                     st.bar_chart(
                         df.set_index(date_col)["volume"]
                     )
@@ -850,55 +1013,58 @@ elif page == "Stock Detail":
             st.error(f"Analisis gagal: {e}")
 
 
-# ==================================================
+# =========================================================
 # WATCHLIST
-# ==================================================
+# =========================================================
+
 elif page == "My Watchlist":
 
     st.title("My Watchlist")
     st.caption("Daftar saham yang ingin dipantau.")
 
-    watch_input = st.text_input(
+    symbol_input = st.text_input(
         "Tambah kode saham",
         placeholder="Contoh: HRUM"
     ).upper().strip()
 
-    if st.button("ADD TO WATCHLIST") and watch_input:
+    if st.button("ADD STOCK") and symbol_input:
+
         watch = st.session_state.get("watchlist", [])
 
-        if watch_input not in watch:
-            watch.append(watch_input)
+        if symbol_input not in watch:
+            watch.append(symbol_input)
 
         st.session_state["watchlist"] = watch
 
     watch = st.session_state.get("watchlist", [])
 
     if watch:
-        st.write("### Saved Stocks")
 
         for symbol in watch:
-            c1, c2 = st.columns([4, 1])
-            c1.markdown(f"**{symbol}**")
 
-            if c2.button("Remove", key=f"remove_{symbol}"):
+            a, b = st.columns([4, 1])
+            a.markdown(f"**{symbol}**")
+
+            if b.button("REMOVE", key=f"remove_{symbol}"):
                 watch.remove(symbol)
                 st.session_state["watchlist"] = watch
                 st.rerun()
+
     else:
         st.info("Watchlist masih kosong.")
 
-# ==================================================
+
+# =========================================================
 # FOOTER
-# ==================================================
+# =========================================================
+
 st.divider()
 
-st.markdown(
-    """
-    <div style="text-align:center;color:#71859d;font-size:11px;">
-    BEI AI TRADING TERMINAL • EARLY SIGNAL INTELLIGENCE<br>
-    Experimental technical analysis. Verify all corporate actions
-    through official IDX disclosures.
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown("""
+<div style="text-align:center;color:#71859d;font-size:11px;">
+NEXUS BEI • HYBRID EQUITY INTELLIGENCE TERMINAL<br>
+Technical scores are rule-based indicators, not trained AI predictions.
+Accumulation is a price-volume proxy, not broker-flow data.
+Verify corporate actions through official IDX disclosures.
+</div>
+""", unsafe_allow_html=True)
